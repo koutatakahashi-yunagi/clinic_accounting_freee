@@ -10,7 +10,7 @@ import webbrowser
 from pathlib import Path
 
 from . import config as config_mod
-from . import nyukin, receipts, zengin
+from . import nyukin, receipt_fill, receipts, zengin
 from .freee_client import FreeeClient, FreeeError, OAuthCredentials, TokenStore, authorize_url, exchange_code
 
 
@@ -100,6 +100,11 @@ def cmd_receipts(args: argparse.Namespace) -> int:
     api = _client(cfg)
     items = receipts.build_items(api, cfg)
     print(receipts.format_items(items))
+    if args.export is not None:
+        out = receipt_fill.export_incomplete(api, items, args.export or receipt_fill.DEFAULT_EXPORT_DIR)
+        n = sum(1 for i in items if i.status == receipts.INCOMPLETE)
+        print(f"\nOCR未完了の証憑 {n}件を取り出しました: {out}（一覧: {out / receipt_fill.MANIFEST}）")
+        print("読み取った内容を JSON にまとめ、`clinic-accounting fill <JSON>` で freee に書き戻してください。")
     if not args.apply:
         return 0
     created = receipts.apply_items(api, cfg, items)
@@ -107,6 +112,25 @@ def cmd_receipts(args: argparse.Namespace) -> int:
     for item, deal in created:
         print(f"  {item.issue_date} {item.amount:,}円 {item.partner_name} → https://secure.freee.co.jp/deals#deal_id={deal['id']}")
     return 0
+
+
+def cmd_fill(args: argparse.Namespace) -> int:
+    cfg = _load_config(args)
+    entries = receipt_fill.load_entries(args.file)
+    for e in entries:
+        e.validate()
+    print(receipt_fill.format_entries(entries))
+    bad = [e for e in entries if e.errors]
+    if not args.apply:
+        print("\n（ドライラン）--apply で ✔ のものを freee に書き戻します")
+        return 1 if bad else 0
+    done = receipt_fill.apply_entries(_client(cfg), entries)
+    print(f"\n{len(done)}件を freee に書き戻しました" + (f"（{len(bad)}件はエラーのため未更新）" if bad else ""))
+    if not args.keep_files:
+        removed = receipt_fill.cleanup_exported(done, args.export_dir or receipt_fill.DEFAULT_EXPORT_DIR)
+        if removed:
+            print(f"手元に取り出した証憑ファイル {removed}件を削除しました")
+    return 1 if bad else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -126,7 +150,21 @@ def main(argv: list[str] | None = None) -> int:
 
     r = sub.add_parser("receipts", help="ファイルボックスの未登録証憑から支出取引を作る")
     r.add_argument("--apply", action="store_true", help="status=自動登録 のものを freee に登録する")
+    r.add_argument(
+        "--export",
+        nargs="?",
+        const="",
+        metavar="DIR",
+        help=f"OCR未完了の証憑ファイルを取り出す（既定: {receipt_fill.DEFAULT_EXPORT_DIR}）",
+    )
     r.set_defaults(func=cmd_receipts)
+
+    f = sub.add_parser("fill", help="読み取った発行元・日付・金額（JSON）を freee の証憑に書き戻す")
+    f.add_argument("file", help="fill 用 JSON（README 参照）")
+    f.add_argument("--apply", action="store_true", help="freee に書き戻す（指定しなければ検証のみ）")
+    f.add_argument("--keep-files", action="store_true", help="書き戻し後も取り出したファイルを残す")
+    f.add_argument("--export-dir", help="export 先フォルダ（既定と違う場所に取り出した場合）")
+    f.set_defaults(func=cmd_fill)
 
     args = p.parse_args(argv)
     try:

@@ -187,6 +187,22 @@ class FreeeClient:
     def get(self, path: str, **query: Any) -> Any:
         return self.request("GET", path, query=query)
 
+    def get_bytes(self, path: str, **query: Any) -> bytes:
+        """証憑ファイルのダウンロードなど、JSON でないレスポンスを取得する。"""
+        query = {"company_id": self.company_id, **query}
+        req = urllib.request.Request(
+            f"{API_BASE}{path}?{urllib.parse.urlencode(query)}",
+            headers={"Authorization": f"Bearer {self._access_token()}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as res:
+                return res.read()
+        except urllib.error.HTTPError as e:
+            raise FreeeError(e.code, e.read().decode(errors="replace"), "GET", path) from None
+
+    def put(self, path: str, body: dict[str, Any]) -> Any:
+        return self.request("PUT", path, body=body)
+
     def post(self, path: str, body: dict[str, Any]) -> Any:
         return self.request("POST", path, body=body)
 

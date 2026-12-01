@@ -93,6 +93,13 @@ class FakeApi:
     def get_all(self, path: str, key: str, limit: int = 100, **q: Any) -> list[dict[str, Any]]:
         return self._list(path, limit=10**6, **q)[key]
 
+    def get_bytes(self, path: str, **q: Any) -> bytes:
+        return b"%PDF-1.4 fake " + path.encode()
+
+    def put(self, path: str, body: dict[str, Any]) -> Any:
+        self.posts.append((path, body))
+        return {"receipt": {"id": int(path.rsplit("/", 1)[1]), **body}}
+
     def post(self, path: str, body: dict[str, Any]) -> Any:
         self.posts.append((path, body))
         if path == "/api/1/tags":

@@ -51,7 +51,32 @@ GAS（YunagiHomeCare `gas/Code.gs`）がメールで freee に送ったレシー
 
 決済口座がルールで決まらないものは**未決済**で登録します。カード・銀行払いは「自動で経理」で消込、現金・立替・事業主借の支払いは freee 上で決済を登録してください。
 
-> **現状の制約**: メールで取り込んだ証憑は freee が自動で読み取らないため、2026-12-01 時点の未登録証憑はすべて取引先・日付・金額が空（OCR未完了）でした。PDF の OCR で補う機能は次の段階で追加予定です。それまではファイルボックスで3項目を入力すれば分類・登録の対象になります。
+### 空欄の証憑の読み取り（`receipts --export` → `fill`）
+
+メールで取り込んだ証憑は freee が自動で読み取らないため、取引先・日付・金額が空のまま残ります（2026-12-01 時点の未登録証憑はすべてこの状態でした）。件数が多くないので、**Claude Code のチャットで Claude が PDF を読んで埋める**運用にしています（API キー不要）。
+
+チャットで「証憑を読み取って」と頼めば、Claude が [CLAUDE.md](CLAUDE.md) の手順で次を行います:
+
+```bash
+clinic-accounting receipts --export        # 空欄の証憑を ~/.cache/clinic_accounting_freee/receipts/ に取り出す（本人のみ読み取り可）
+# → Claude が各ファイルを読み、fill 用 JSON を作る
+clinic-accounting fill fill.json           # 検証だけ（ドライラン）
+clinic-accounting fill fill.json --apply   # freee の証憑に書き戻し、取り出したファイルを削除
+clinic-accounting receipts                 # いつもどおり分類（以後は通常の流れ）
+```
+
+fill 用 JSON の形:
+
+```json
+{"entries": [
+  {"receipt_id": 530321015, "partner_name": "ダイソー ミスターマックス湘南藤沢店", "issue_date": "2026-11-25",
+   "amount": 440, "document_type": "receipt", "invoice_registration_number": "T7240001022681",
+   "note": "クレジット払い"}
+]}
+```
+
+- `amount` は税込の円（外貨の請求書は記載の円換算額）。`document_type` は `receipt` / `invoice` / `other`。登録番号（T+13桁）があれば適格請求書として登録します。`note` は確認用のメモで freee には送りません。
+- 発行元が当院（宛名）になっている、日付の形式が違う、金額が整数でない、などは検証で止まり、そのエントリは書き戻しません。
 
 ## 初回セットアップ
 
