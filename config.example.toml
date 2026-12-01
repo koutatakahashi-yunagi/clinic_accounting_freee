@@ -1,0 +1,27 @@
+# clinic_accounting_freee 設定ファイルの例
+# コピー先: ~/.config/clinic_accounting_freee/config.toml（Git 管理外）
+#   mkdir -p ~/.config/clinic_accounting_freee && cp config.example.toml ~/.config/clinic_accounting_freee/config.toml
+# 科目・税区分・口座・取引先は freee 上の「表示名」で書く（ID は実行時に API で解決）。
+# OAuth の client_id / client_secret は環境変数 FREEE_CLIENT_ID / FREEE_CLIENT_SECRET で渡す。
+
+[freee]
+company_id = 0                       # 事業所ID（freee の事業所設定、または freee_get_current_company で確認）
+token_path = "~/.config/clinic_accounting_freee/token.json"
+memo_tag = "clinic_accounting_freee" # 自動登録した取引に付けるメモタグ
+
+[nyukin]
+partner = "浜銀ファイナンス"          # 口座振替の収納代行（取引先名）
+revenue_account = "売上高"
+revenue_tax = "非課売上"
+fee_account = "外注費"               # 口座振替手数料（これまでの記帳に合わせて外注費）
+fee_tax = "課対仕入10%"
+fee_per_item = 0                     # 1件あたり手数料（税込）。0 なら入金明細から逆算のみ
+deposit_walletable = ""              # 入金される口座名（freee の口座名そのまま）
+deposit_description_keyword = "ﾊﾏｷﾞﾝﾌｱｲﾅﾝｽ"  # 入金明細の摘要に含まれる文字列
+deposit_lag_days = 13                # 引落日→入金日の目安（入金明細が無いときの支払期日）
+deposit_search_days = 25             # 引落日から何日後まで入金明細を探すか
+
+[receipts]
+lookback_days = 60                   # 何日前までにアップロードされた証憑を対象にするか
+duplicate_window_days = 3            # 同額取引を重複とみなす日付の幅
+rules_path = "~/clinic_accounting_freee/receipt_rules.toml"

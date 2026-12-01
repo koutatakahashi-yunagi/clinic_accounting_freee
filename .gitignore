@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# 秘密情報・実データ（患者情報を含む）はコミットしない
+config.toml
+token.json
+*.token.json
+.env
+data/
+out/
+*.zengin
+mb3001_*
+.DS_Store
