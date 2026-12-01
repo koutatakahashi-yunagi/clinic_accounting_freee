@@ -54,7 +54,19 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if not code:
         print("認可コードが空のため中止しました。", file=sys.stderr)
         return 1
-    exchange_code(creds, code, store)
+    try:
+        exchange_code(creds, code, store)
+    except FreeeError as e:
+        if "invalid_grant" in e.body or "invalid_client" in e.body:
+            print(
+                "\n✖ freee が認可コードを受け付けませんでした。よくある原因:\n"
+                "  ・認可コードの期限切れ（表示から10分）または同じコードの再利用 → setup をやり直す\n"
+                "  ・Client Secret の貼り間違い → `clinic-accounting setup --reset` で入れ直す\n"
+                "  ・アプリのコールバックURLが urn:ietf:wg:oauth:2.0:oob になっていない",
+                file=sys.stderr,
+            )
+            return 1
+        raise
 
     print("\n【3/3】接続を確認します…")
     me = _client(cfg).get("/api/1/users/me", companies="true")["user"]
