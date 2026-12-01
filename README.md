@@ -55,22 +55,24 @@ GAS（YunagiHomeCare `gas/Code.gs`）がメールで freee に送ったレシー
 
 ## 初回セットアップ
 
-1. **freee アプリを登録**: [freee アプリストアの開発者ページ](https://app.secure.freee.co.jp/developers) で「アプリを作成」し、
-   - コールバックURL: `urn:ietf:wg:oauth:2.0:oob`
-   - 権限: 会計の「取引」「口座明細」「ファイルボックス」「勘定科目・税区分・口座・取引先・メモタグ」の参照・更新
-2. **Client ID / Secret を環境変数に設定**（ファイルには書かない）:
-   ```bash
-   export FREEE_CLIENT_ID=...
-   export FREEE_CLIENT_SECRET=...
-   ```
-3. **インストール**（Python 3.11 以上。Hermes の venv の Python でOK）:
+1. **インストール**（Python 3.11 以上。Hermes の venv の Python でOK）:
    ```bash
    cd ~/clinic_accounting_freee
    ~/.hermes/hermes-agent/venv/bin/python3 -m venv .venv
    .venv/bin/pip install -e '.[dev]'
    ```
-4. **設定ファイル**: `config.example.toml` を `~/.config/clinic_accounting_freee/config.toml` にコピーし、`company_id` と `deposit_walletable` を設定
-5. **認証**: `.venv/bin/clinic-accounting auth` → 表示された URL で許可 → 認可コードを貼り付け。トークンは `~/.config/clinic_accounting_freee/token.json`（権限600）に保存され、以後は自動で更新されます
+2. **設定ファイル**: `config.example.toml` を `~/.config/clinic_accounting_freee/config.toml` にコピーし、`company_id` と `deposit_walletable` を設定
+3. **freee アプリを作る**（ブラウザで1回だけ）: [アプリ管理](https://app.secure.freee.co.jp/developers/applications) →「新規追加」
+   - アプリ名: `clinic_accounting_freee`（自由）、タイプ: **プライベート**
+   - 作成後の「基本情報」で、コールバックURL が `urn:ietf:wg:oauth:2.0:oob` になっていることを確認
+   - 「権限設定」で freee会計 の 取引・口座明細・ファイルボックス・勘定科目・税区分・口座・取引先・メモタグ を参照・更新できるようにして保存
+4. **セットアップを実行**:
+   ```bash
+   ~/clinic_accounting_freee/.venv/bin/clinic-accounting setup
+   ```
+   画面の案内どおりに Client ID → Client Secret（入力は表示されません）→ ブラウザで「許可する」→ 認可コード を貼り付けると、接続確認まで行います。
+   アプリ情報は `~/.config/clinic_accounting_freee/credentials.json`、トークンは同じフォルダの `token.json`（どちらも本人のみ読み取り可）に保存され、以後は自動で更新されます。
+   90日以上使わずに認証が切れたときは、もう一度 `setup` を実行してください（アプリ情報の再入力は不要）。
 
 ## 開発
 

@@ -29,15 +29,35 @@ class FreeeError(RuntimeError):
 
 
 class OAuthCredentials:
-    """client_id / client_secret は環境変数から読む（設定ファイルには書かない）。"""
+    """freee アプリの client_id / client_secret。
 
-    def __init__(self, client_id: str | None = None, client_secret: str | None = None):
-        self.client_id = client_id or os.environ.get("FREEE_CLIENT_ID", "")
-        self.client_secret = client_secret or os.environ.get("FREEE_CLIENT_SECRET", "")
+    環境変数 FREEE_CLIENT_ID / FREEE_CLIENT_SECRET を優先し、無ければ credentials.json
+    （`clinic-accounting setup` が権限600で保存する）から読む。設定ファイル・リポジトリには書かない。
+    """
+
+    def __init__(self, path: str | Path | None = None):
+        saved: dict[str, str] = {}
+        if path and Path(path).expanduser().exists():
+            saved = json.loads(Path(path).expanduser().read_text())
+        self.client_id = os.environ.get("FREEE_CLIENT_ID") or saved.get("client_id", "")
+        self.client_secret = os.environ.get("FREEE_CLIENT_SECRET") or saved.get("client_secret", "")
         if not self.client_id or not self.client_secret:
-            raise RuntimeError(
-                "FREEE_CLIENT_ID / FREEE_CLIENT_SECRET が未設定です。README の「初回セットアップ」を参照してください。"
-            )
+            raise RuntimeError("freee アプリの Client ID / Secret が未設定です。`clinic-accounting setup` を実行してください。")
+
+    @staticmethod
+    def save(path: str | Path, client_id: str, client_secret: str) -> None:
+        _write_private(Path(path).expanduser(), {"client_id": client_id.strip(), "client_secret": client_secret.strip()})
+
+
+def _write_private(path: Path, data: dict[str, Any]) -> None:
+    """権限600で原子的に書き込む。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    tmp = path.with_suffix(".tmp")
+    tmp.touch(mode=0o600)
+    os.chmod(tmp, 0o600)
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    tmp.replace(path)
 
 
 def authorize_url(client_id: str, redirect_uri: str = OOB_REDIRECT_URI) -> str:
@@ -79,11 +99,11 @@ class TokenStore:
         token = dict(token)
         # freee のレスポンスの created_at を基準に失効時刻を計算（無ければ現在時刻）
         token["expires_at"] = int(token.get("created_at", time.time())) + int(token.get("expires_in", 21600))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(token, ensure_ascii=False, indent=2))
-        os.chmod(tmp, 0o600)
-        tmp.replace(self.path)
+        _write_private(self.path, token)
+
+    @property
+    def credentials_path(self) -> Path:
+        return self.path.parent / "credentials.json"
 
 
 def exchange_code(creds: OAuthCredentials, code: str, store: TokenStore, redirect_uri: str = OOB_REDIRECT_URI) -> None:
@@ -115,16 +135,22 @@ class FreeeClient:
             raise RuntimeError("freee のトークンがありません。`clinic-accounting auth` を実行してください。")
         if time.time() < token.get("expires_at", 0) - 300:
             return token["access_token"]
-        creds = self._creds or OAuthCredentials()
-        new = _post_form(
-            TOKEN_URL,
-            {
-                "grant_type": "refresh_token",
-                "client_id": creds.client_id,
-                "client_secret": creds.client_secret,
-                "refresh_token": token["refresh_token"],
-            },
-        )
+        creds = self._creds or OAuthCredentials(self.store.credentials_path)
+        try:
+            new = _post_form(
+                TOKEN_URL,
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": creds.client_id,
+                    "client_secret": creds.client_secret,
+                    "refresh_token": token["refresh_token"],
+                },
+            )
+        except FreeeError as e:
+            if e.status in (400, 401):
+                # リフレッシュトークンは発行後90日で失効する
+                raise RuntimeError("freee の認証が切れています（90日以上未使用など）。`clinic-accounting setup` をもう一度実行してください。") from None
+            raise
         self.store.save(new)
         return new["access_token"]
 
